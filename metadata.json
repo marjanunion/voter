@@ -1,0 +1,6 @@
+{
+  "name": "VeriVote",
+  "description": "Biometric fingerprint voting booth and election integrity console with WebAuthn support, minutiae verification, secret ballot receipts, and live tallies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

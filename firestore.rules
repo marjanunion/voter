@@ -1,0 +1,338 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email == 'marjanunion@gmail.com'
+        )
+      );
+    }
+
+    function isEnrolledVoter(electionId) {
+      return exists(/databases/$(database)/documents/voters/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/voters/$(request.auth.uid)).data.status == 'enrolled' &&
+        exists(/databases/$(database)/documents/elections/$(electionId));
+    }
+
+    function electionIsOpen(electionId) {
+      return get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'open';
+    }
+
+    function hasNotVotedYet(electionId) {
+      return !exists(/databases/$(database)/documents/elections/$(electionId)/ballotLocks/$(request.auth.uid));
+    }
+
+    function isCreatingBallotLockNow(electionId) {
+      return existsAfter(/databases/$(database)/documents/elections/$(electionId)/ballotLocks/$(request.auth.uid));
+    }
+
+    // Validation blueprints
+    function isValidElection(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'jurisdiction', 'status', 'totalVotes',
+          'isPublic', 'createdBy', 'closesAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'description', 'jurisdiction', 'status', 'totalVotes',
+          'isPublic', 'createdBy', 'closesAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() >= 10 && data.description.size() <= 600 &&
+        data.jurisdiction is string && data.jurisdiction.size() >= 2 && data.jurisdiction.size() <= 80 &&
+        data.status in ['draft', 'open', 'closed'] &&
+        data.totalVotes is number && data.totalVotes >= 0 &&
+        data.isPublic is bool &&
+        isValidId(data.createdBy) &&
+        data.closesAt is string && data.closesAt.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCandidate(data) {
+      return data.keys().hasAll([
+          'electionId', 'name', 'party', 'office', 'platform',
+          'voteCount', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'electionId', 'name', 'party', 'office', 'platform',
+          'portraitUrl', 'voteCount', 'displayOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.electionId) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.party is string && data.party.size() >= 2 && data.party.size() <= 60 &&
+        data.office is string && data.office.size() >= 2 && data.office.size() <= 80 &&
+        data.platform is string && data.platform.size() >= 10 && data.platform.size() <= 400 &&
+        (!('portraitUrl' in data) || (data.portraitUrl is string && data.portraitUrl.size() <= 300)) &&
+        data.voteCount is number && data.voteCount >= 0 &&
+        data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVoter(data) {
+      return data.keys().hasAll([
+          'userId', 'fullName', 'email', 'voterCode', 'district',
+          'fingerLabel', 'patternType', 'templateHash', 'minutiaeCount',
+          'qualityScore', 'verificationMethod', 'status', 'enrolledAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'fullName', 'email', 'voterCode', 'district',
+          'fingerLabel', 'patternType', 'templateHash', 'minutiaeCount',
+          'qualityScore', 'verificationMethod', 'webAuthnCredentialId',
+          'status', 'enrolledAt', 'updatedAt'
+        ]) &&
+        isValidId(data.userId) &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.voterCode is string && data.voterCode.size() >= 6 && data.voterCode.size() <= 24 &&
+        data.voterCode.matches('^[A-Z0-9-]+$') &&
+        data.district is string && data.district.size() >= 2 && data.district.size() <= 60 &&
+        data.fingerLabel in ['Right Index', 'Right Thumb', 'Left Index', 'Left Thumb'] &&
+        data.patternType in ['whorl', 'loop', 'arch', 'tented-arch'] &&
+        data.templateHash is string && data.templateHash.size() >= 16 && data.templateHash.size() <= 64 &&
+        data.templateHash.matches('^[a-f0-9]+$') &&
+        data.minutiaeCount is number && data.minutiaeCount >= 12 && data.minutiaeCount <= 128 &&
+        data.qualityScore is number && data.qualityScore >= 50 && data.qualityScore <= 100 &&
+        data.verificationMethod in ['webauthn', 'optical-sensor'] &&
+        (!('webAuthnCredentialId' in data) || (data.webAuthnCredentialId is string && data.webAuthnCredentialId.size() <= 300)) &&
+        data.status in ['enrolled', 'pending', 'suspended'] &&
+        data.enrolledAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBallotLock(data) {
+      return data.keys().hasAll([
+          'electionId', 'voterId', 'receiptHash', 'verificationMethod', 'matchScore', 'castAt'
+        ]) &&
+        data.keys().hasOnly([
+          'electionId', 'voterId', 'receiptHash', 'verificationMethod', 'matchScore', 'castAt'
+        ]) &&
+        isValidId(data.electionId) &&
+        isValidId(data.voterId) &&
+        data.receiptHash is string && data.receiptHash.size() >= 16 && data.receiptHash.size() <= 64 &&
+        data.receiptHash.matches('^[a-f0-9]+$') &&
+        data.verificationMethod in ['webauthn', 'optical-sensor'] &&
+        data.matchScore is number && data.matchScore >= 70 && data.matchScore <= 100 &&
+        data.castAt is timestamp;
+    }
+
+    function isValidAuditEvent(data) {
+      return data.keys().hasAll([
+          'electionId', 'actorId', 'eventType', 'verificationMethod', 'matchScore', 'summary', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'electionId', 'actorId', 'eventType', 'verificationMethod', 'matchScore', 'summary', 'receiptHash', 'createdAt'
+        ]) &&
+        isValidId(data.electionId) &&
+        isValidId(data.actorId) &&
+        data.eventType in ['ENROLL', 'VERIFY_OK', 'VERIFY_FAIL', 'VOTE_CAST', 'DUPLICATE_BLOCKED'] &&
+        data.verificationMethod in ['webauthn', 'optical-sensor'] &&
+        data.matchScore is number && data.matchScore >= 0 && data.matchScore <= 100 &&
+        data.summary is string && data.summary.size() >= 4 && data.summary.size() <= 200 &&
+        (!('receiptHash' in data) || (data.receiptHash is string && data.receiptHash.size() <= 64)) &&
+        data.createdAt is timestamp;
+    }
+
+    // Admin registry (read self or admin; managed out-of-band)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Voters collection (strict PII isolation; admins enroll voters on polling hardware)
+    match /voters/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidVoter(incoming()) &&
+        incoming().status == 'enrolled' &&
+        incoming().enrolledAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().userId == request.auth.uid &&
+            incoming().email == request.auth.token.email
+          )
+        );
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidVoter(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().email == existing().email &&
+        incoming().voterCode == existing().voterCode &&
+        incoming().enrolledAt == existing().enrolledAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().status != 'suspended' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'district', 'fingerLabel', 'patternType',
+              'templateHash', 'minutiaeCount', 'qualityScore',
+              'verificationMethod', 'webAuthnCredentialId', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Public elections collection
+    match /elections/{electionId} {
+      allow get: if isValidId(electionId) && (resource == null || existing().isPublic == true || isAdmin());
+      allow list: if existing().isPublic == true || isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(electionId) &&
+        isAdmin() &&
+        isValidElection(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().totalVotes == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(electionId) &&
+        isValidElection(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().status == 'open' &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalVotes', 'updatedAt']) &&
+            incoming().totalVotes == existing().totalVotes + 1 &&
+            isEnrolledVoter(electionId) &&
+            hasNotVotedYet(electionId) &&
+            isCreatingBallotLockNow(electionId)
+          )
+        );
+
+      allow delete: if isValidId(electionId) && isAdmin();
+
+      // Candidates subcollection
+      match /candidates/{candidateId} {
+        allow get: if isValidId(electionId) && isValidId(candidateId) &&
+          (get(/databases/$(database)/documents/elections/$(electionId)).data.isPublic == true || isAdmin());
+        allow list: if isValidId(electionId) &&
+          (get(/databases/$(database)/documents/elections/$(electionId)).data.isPublic == true || isAdmin());
+
+        allow create: if isVerifiedUser() &&
+          isValidId(electionId) &&
+          isValidId(candidateId) &&
+          isAdmin() &&
+          isValidCandidate(incoming()) &&
+          incoming().electionId == electionId &&
+          incoming().voteCount == 0 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            exists(/databases/$(database)/documents/elections/$(electionId)) ||
+            existsAfter(/databases/$(database)/documents/elections/$(electionId))
+          );
+
+        allow update: if isVerifiedUser() &&
+          isValidId(electionId) &&
+          isValidId(candidateId) &&
+          isValidCandidate(incoming()) &&
+          incoming().electionId == existing().electionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              electionIsOpen(electionId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['voteCount', 'updatedAt']) &&
+              incoming().voteCount == existing().voteCount + 1 &&
+              isEnrolledVoter(electionId) &&
+              hasNotVotedYet(electionId) &&
+              isCreatingBallotLockNow(electionId)
+            )
+          );
+
+        allow delete: if isValidId(electionId) && isValidId(candidateId) && isAdmin();
+      }
+
+      // Immutable ballot receipt locks (double-vote prevention)
+      match /ballotLocks/{voterId} {
+        allow get: if isValidId(electionId) && isValidId(voterId) && (isOwner(voterId) || isAdmin());
+        allow list: if isValidId(electionId) && (isAdmin() || (isSignedIn() && existing().voterId == request.auth.uid));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(electionId) &&
+          isValidId(voterId) &&
+          isOwner(voterId) &&
+          isValidBallotLock(incoming()) &&
+          incoming().electionId == electionId &&
+          incoming().voterId == request.auth.uid &&
+          incoming().castAt == request.time &&
+          electionIsOpen(electionId) &&
+          isEnrolledVoter(electionId) &&
+          hasNotVotedYet(electionId) &&
+          getAfter(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes ==
+            get(/databases/$(database)/documents/elections/$(electionId)).data.totalVotes + 1;
+
+        allow update, delete: if false;
+      }
+
+      // Append-only audit ledger
+      match /auditLog/{eventId} {
+        allow get: if isValidId(electionId) && isValidId(eventId) && (isAdmin() || (isSignedIn() && existing().actorId == request.auth.uid));
+        allow list: if isValidId(electionId) && (isAdmin() || (isSignedIn() && existing().actorId == request.auth.uid));
+
+        allow create: if isVerifiedUser() &&
+          isValidId(electionId) &&
+          isValidId(eventId) &&
+          isValidAuditEvent(incoming()) &&
+          incoming().electionId == electionId &&
+          incoming().actorId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/elections/$(electionId));
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

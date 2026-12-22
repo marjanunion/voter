@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "Election": {
+      "title": "Election",
+      "description": "Public election record with ballot status and aggregate vote count.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[A-Za-z0-9\\s.,:&'()/-]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "jurisdiction": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "open", "closed"]
+        },
+        "totalVotes": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "closesAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "description", "jurisdiction", "status", "totalVotes", "isPublic", "createdBy", "closesAt", "createdAt", "updatedAt"]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Candidate or referendum option on an election ballot.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "party": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "office": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 400
+        },
+        "portraitUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "voteCount": {
+          "type": "number"
+        },
+        "displayOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["electionId", "name", "party", "office", "platform", "voteCount", "displayOrder", "createdAt", "updatedAt"]
+    },
+    "Voter": {
+      "title": "Voter",
+      "description": "Private voter registration and biometric fingerprint template metadata (never raw images).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "voterCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9-]+$"
+        },
+        "district": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "fingerLabel": {
+          "type": "string",
+          "enum": ["Right Index", "Right Thumb", "Left Index", "Left Thumb"]
+        },
+        "patternType": {
+          "type": "string",
+          "enum": ["whorl", "loop", "arch", "tented-arch"]
+        },
+        "templateHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "minutiaeCount": {
+          "type": "number"
+        },
+        "qualityScore": {
+          "type": "number"
+        },
+        "verificationMethod": {
+          "type": "string",
+          "enum": ["webauthn", "optical-sensor"]
+        },
+        "webAuthnCredentialId": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["enrolled", "pending", "suspended"]
+        },
+        "enrolledAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "fullName", "email", "voterCode", "district", "fingerLabel", "patternType", "templateHash", "minutiaeCount", "qualityScore", "verificationMethod", "status", "enrolledAt", "updatedAt"]
+    },
+    "BallotLock": {
+      "title": "BallotLock",
+      "description": "Immutable one-vote-per-voter lock without storing ballot choice, enforcing secret ballots and preventing double voting.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "voterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiptHash": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$"
+        },
+        "verificationMethod": {
+          "type": "string",
+          "enum": ["webauthn", "optical-sensor"]
+        },
+        "matchScore": {
+          "type": "number"
+        },
+        "castAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["electionId", "voterId", "receiptHash", "verificationMethod", "matchScore", "castAt"]
+    },
+    "AuditEvent": {
+      "title": "AuditEvent",
+      "description": "Append-only biometric verification and ballot casting ledger event.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventType": {
+          "type": "string",
+          "enum": ["ENROLL", "VERIFY_OK", "VERIFY_FAIL", "VOTE_CAST", "DUPLICATE_BLOCKED"]
+        },
+        "verificationMethod": {
+          "type": "string",
+          "enum": ["webauthn", "optical-sensor"]
+        },
+        "matchScore": {
+          "type": "number"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 200
+        },
+        "receiptHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["electionId", "actorId", "eventType", "verificationMethod", "matchScore", "summary", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Privileged election administrator marker document.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["election_admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/elections/{electionId}": {
+      "schema": { "$ref": "#/entities/Election" },
+      "description": "Public election definitions and aggregate vote tallies."
+    },
+    "/elections/{electionId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/Candidate" },
+      "description": "Candidates or measures for a given election."
+    },
+    "/elections/{electionId}/ballotLocks/{voterId}": {
+      "schema": { "$ref": "#/entities/BallotLock" },
+      "description": "Immutable per-voter receipt locks preventing double voting."
+    },
+    "/elections/{electionId}/auditLog/{eventId}": {
+      "schema": { "$ref": "#/entities/AuditEvent" },
+      "description": "Append-only biometric verification audit events."
+    },
+    "/voters/{userId}": {
+      "schema": { "$ref": "#/entities/Voter" },
+      "description": "Private voter profiles and hashed fingerprint templates."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role marker collection."
+    }
+  }
+}
